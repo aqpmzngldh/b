@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Trade Calculator</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="card">
+
+    <h1>📈 杠杆计算器</h1>
+    <p class="desc">根据能承受的最大亏损来计算杠杆倍数</p>
+    <div class="row">
+        <label><input type="radio" name="dir" value="long" checked> 做多</label>
+        <label><input type="radio" name="dir" value="short"> 做空</label>
+    </div>
+
+    <label>开仓价格</label>
+    <input id="entry" type="number" placeholder="65000">
+
+    <label>止损价格</label>
+    <input id="stopPrice" type="number" placeholder="64500">
+
+    <label>保证金（U）</label>
+    <input id="margin" type="number" placeholder="30">
+
+    <label>最大亏损（U）</label>
+    <input id="loss" type="number" placeholder="3">
+
+    <button onclick="calc()">开始计算</button>
+    <div id="msg"></div>
+    <div class="result">
+        <p>推荐杠杆：<span id="lev">-</span></p>
+        <p id="explain" class="tip"></p>
+    </div>
+
+</div>
+
+<script src="script.js"></script>
+
+</body>
+</html>
