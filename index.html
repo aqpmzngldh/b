@@ -1,44 +1,97 @@
+
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>杠杆计算器</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>分批建仓计算器</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="container">
 
-<div class="card">
+    <header>
+        <h1>分批建仓计算器</h1>
+        <p>BATCH POSITION & RISK MANAGER</p>
+    </header>
 
-    <h1>📈 杠杆计算器</h1>
-    <p class="desc">根据能承受的最大亏损来计算杠杆倍数</p>
-    <div class="row">
-        <label><input type="radio" name="dir" value="long" checked> 做多</label>
-        <label><input type="radio" name="dir" value="short"> 做空</label>
-    </div>
+    <section class="panel">
+        <h2>01 · 账户设置</h2>
+        <div class="form-grid">
+            <label>账户本金（人民币）
+                <input id="capital" type="number" value="2000">
+            </label>
+            <label>USDT汇率
+                <input id="rate" type="number" value="6.65" step="0.01">
+            </label>
+        </div>
+    </section>
 
-    <label>开仓价格</label>
-    <input id="entry" type="number" placeholder="65000">
+    <section class="panel">
+        <h2>02 · 建仓计划</h2>
+        <div class="form-grid">
+            <label>交易方向
+                <select id="direction" onchange="onDirectionChange()">
+                    <option value="long" selected>做多</option>
+                    <option value="short">做空</option>
+                </select>
+            </label>
+            <label>首次开仓价格
+                <input id="entry" type="number" value="650">
+            </label>
+            <label>总保证金（USDT）
+                <input id="margin" type="number" value="30">
+            </label>
+            <label>杠杆倍数
+                <input id="leverage" type="number" value="20">
+            </label>
+            <label>建仓次数
+                <select id="batches">
+                    <option value="1">1次</option>
+                    <option value="2">2次</option>
+                    <option value="3" selected>3次</option>
+                    <option value="4">4次</option>
+                    <option value="5">5次</option>
+                </select>
+            </label>
+            <label><span id="dropLabel">每次补仓（%）</span>
+                <input id="drop" type="number" value="3" step="0.1">
+            </label>
+            <label>维持保证金率（%）
+                <input id="mmr" type="number" value="2.5" step="0.1">
+            </label>
+            <label>止盈价格
+                <input id="tp" type="number" value="670">
+            </label>
+        </div>
 
-    <label>止损价格</label>
-    <input id="stopPrice" type="number" placeholder="64500">
+        <button onclick="calculate()">开始计算</button>
+    </section>
 
-    <label>保证金（U）</label>
-    <input id="margin" type="number" placeholder="30">
+    <section class="panel">
+        <h2>03 · 分批建仓明细</h2>
+        <div id="orders"></div>
+    </section>
 
-    <label>最大亏损（U）</label>
-    <input id="loss" type="number" placeholder="3">
+    <section class="panel">
+        <h2>04 · 最终持仓分析</h2>
+        <div class="result-grid" id="summary">
+            <div>持仓均价<strong>--</strong></div>
+            <div>持仓数量<strong>--</strong></div>
+                        <div>实际全仓1杠杆<strong>--</strong></div>
+            <div>预计强平价格<strong>--</strong></div>
+        </div>
+        <p class="warning">
+            强平价格仅为模型估算，实际结果取决于交易所风险档位。
+        </p>
+    </section>
 
-    <button onclick="calc()">开始计算</button>
-    <div id="msg"></div>
-    <div class="result">
-        <p>推荐杠杆：<span id="lev">-</span></p>
-        <p id="explain" class="tip"></p>
-    </div>
+    <section class="panel">
+        <h2>05 · 极端行情压力测试</h2>
+        <div id="stress"></div>
+    </section>
 
 </div>
-
 <script src="script.js"></script>
-
 </body>
 </html>
