@@ -47,7 +47,7 @@ function calculate() {
     let totalQty = 0;
     let totalCost = 0;
     let html = `
-    <table>
+<table class="orders-table">
     <tr>
         <th>次数</th>
         <th>${isLong ? "买入价格" : "卖出价格"}</th>
@@ -76,16 +76,16 @@ function calculate() {
             : "--";
 
         html += `
-        <tr>
-            <td>第${i + 1}笔</td>
-            <td>${price.toFixed(2)}</td>
-            <td>${perMargin.toFixed(2)}U</td>
-            <td>${perPosition.toFixed(2)}U</td>
-            <td>${qty.toFixed(5)}</td>
-            <td>${avg.toFixed(2)}</td>
-            <td>${fmtLiq(liq)}</td>
-            <td class="${tpPnl >= 0 ? "positive" : "negative"}">${tpText}</td>
-        </tr>`;
+<tr>
+    <td data-label="建仓次数">第${i + 1}笔</td>
+    <td data-label="${isLong ? "买入价格" : "卖出价格"}">${price.toFixed(2)}</td>
+    <td data-label="保证金">${perMargin.toFixed(2)}U</td>
+    <td data-label="持仓价值">${perPosition.toFixed(2)}U</td>
+    <td data-label="持仓数量">${qty.toFixed(5)}</td>
+    <td data-label="累计均价">${avg.toFixed(2)}</td>
+    <td data-label="该笔后强平价">${fmtLiq(liq)}</td>
+    <td data-label="该笔后止盈" class="${tpPnl >= 0 ? "positive" : "negative"}">${tpText}</td>
+</tr>`;
     }
 
     html += "</table>";
@@ -125,7 +125,8 @@ function calculate() {
     }
 
     let stressHTML = `
-    <table>
+<div class="stress-scroll">
+<table class="stress-table">
     <tr>
         <th>市场价格</th>
         <th>距首次开仓</th>
@@ -162,7 +163,7 @@ function calculate() {
         </tr>`;
     });
 
-    stressHTML += "</table>";
+    stressHTML += "</table></div>";
     document.getElementById("stress").innerHTML = stressHTML;
 }
 
