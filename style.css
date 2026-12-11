@@ -159,4 +159,145 @@ th {
     table {
         font-size: 11px;
     }
+
+
+    /* ==============================
+       手机端适配优化
+       03 分批建仓：卡片布局
+       05 极端行情：独立横向滚动
+    ============================== */
+
+    /* 压力测试表格独立滚动 */
+    .stress-scroll {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        border-radius: 8px;
+    }
+
+    .stress-table {
+        min-width: 650px;
+    }
+
+    /* 手机端 */
+    @media (max-width: 550px) {
+
+        /* 页面避免横向溢出 */
+        body {
+            padding: 16px 10px;
+            overflow-x: hidden;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 100%;
+        }
+
+        .panel {
+            padding: 14px;
+            overflow: hidden;
+        }
+
+        /* 03 分批建仓明细转为卡片 */
+        .orders-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            white-space: normal;
+        }
+
+        .orders-table tr:first-child {
+            display: none;
+        }
+
+        .orders-table tr:not(:first-child) {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0 12px;
+            padding: 8px 12px;
+            margin-bottom: 12px;
+            background: #111925;
+            border: 1px solid #303b4c;
+            border-radius: 10px;
+        }
+
+        .orders-table td {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            min-width: 0;
+            padding: 12px 2px;
+            text-align: left;
+            border-bottom: 1px solid #283447;
+            font-size: 13px;
+            overflow-wrap: anywhere;
+        }
+
+        .orders-table td::before {
+            content: attr(data-label);
+            margin-bottom: 7px;
+            color: #8191a8;
+            font-size: 11px;
+        }
+
+        .orders-table td:first-child {
+            grid-column: 1 / -1;
+            color: #69c5ff;
+            font-size: 15px;
+            font-weight: bold;
+        }
+
+        .orders-table td:last-child,
+        .orders-table td:nth-last-child(2) {
+            border-bottom: none;
+        }
+
+        /* 05 极端行情压力测试 */
+        .stress-scroll {
+            overflow-x: auto;
+            overflow-y: hidden;
+            border: 1px solid #303b4c;
+            border-radius: 8px;
+        }
+
+        .stress-table {
+            min-width: 650px;
+            width: 650px;
+            font-size: 12px;
+        }
+
+        .stress-table th,
+        .stress-table td {
+            padding: 12px 10px;
+            white-space: nowrap;
+        }
+
+        /* 滚动提示 */
+        .stress-scroll::after {
+            content: "← 左右滑动查看更多数据 →";
+            display: block;
+            padding: 8px;
+            color: #8191a8;
+            font-size: 11px;
+            text-align: center;
+            background: #111925;
+        }
+
+        /* 结果卡片适应小屏幕 */
+        .result-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        .result-grid div {
+            min-width: 0;
+            padding: 12px 10px;
+            overflow-wrap: anywhere;
+        }
+
+        .result-grid strong {
+            font-size: 17px;
+        }
+    }
+
 }
