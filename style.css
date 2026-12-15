@@ -301,3 +301,198 @@ th {
     }
 
 }
+
+
+/* ==============================
+   06 · 动态建仓与减仓管理
+   新增样式，不覆盖 01–05 原有布局
+============================== */
+.dynamic-price-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(140px, 220px);
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+    color: #aab5c5;
+    font-size: 13px;
+}
+
+.dynamic-price-row input {
+    width: 100%;
+    min-width: 0;
+    padding: 11px 12px;
+    background: #101722;
+    border: 1px solid #354155;
+    border-radius: 7px;
+    color: white;
+    font-size: 15px;
+}
+
+.dynamic-account-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.dynamic-account-grid > div {
+    min-width: 0;
+    padding: 13px;
+    background: #111925;
+    border: 1px solid #283447;
+    border-radius: 8px;
+}
+
+.dynamic-account-grid span {
+    display: block;
+    color: #8d9cb1;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.dynamic-account-grid strong {
+    display: block;
+    margin-top: 7px;
+    color: #f2f5fa;
+    font-size: 17px;
+    overflow-wrap: anywhere;
+}
+
+.dynamic-trade-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.dynamic-trade-card {
+    min-width: 0;
+    padding: 15px;
+    background: #111925;
+    border: 1px solid #303b4c;
+    border-radius: 10px;
+}
+
+.dynamic-card-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.dynamic-card-heading h3 {
+    margin: 0;
+    color: #69c5ff;
+    font-size: 16px;
+}
+
+.dynamic-status {
+    flex: 0 0 auto;
+    padding: 5px 9px;
+    border-radius: 20px;
+    font-size: 11px;
+}
+
+.dynamic-status.pending {
+    color: #e6ad52;
+    background: rgba(230, 173, 82, 0.12);
+}
+
+.dynamic-status.open {
+    color: #20c997;
+    background: rgba(32, 201, 151, 0.12);
+}
+
+.dynamic-status.closed {
+    color: #8fa0b8;
+    background: rgba(143, 160, 184, 0.12);
+}
+
+.dynamic-detail-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid #283447;
+    font-size: 12px;
+}
+
+.dynamic-detail-row span {
+    color: #8d9cb1;
+}
+
+.dynamic-detail-row strong {
+    color: #e5eaf3;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.dynamic-card-action {
+    margin-top: 12px;
+}
+
+.dynamic-action-btn {
+    width: 100%;
+    margin: 0;
+    padding: 11px;
+    background: #2675db;
+    border: none;
+    border-radius: 7px;
+    color: white;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.dynamic-action-btn:hover {
+    background: #3989f0;
+}
+
+.dynamic-action-btn.close-btn {
+    background: #a65a38;
+}
+
+.dynamic-action-btn.close-btn:hover {
+    background: #c16b43;
+}
+
+.dynamic-action-btn.done-btn,
+.dynamic-action-btn:disabled {
+    background: #354155;
+    color: #aab5c5;
+    cursor: not-allowed;
+}
+
+.dynamic-note {
+    margin: 14px 0 0;
+    color: #8191a8;
+    font-size: 11px;
+    line-height: 1.7;
+}
+
+@media (max-width: 650px) {
+    .dynamic-account-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .dynamic-trade-list {
+        grid-template-columns: 1fr;
+    }
+
+    .dynamic-account-grid > div {
+        padding: 11px;
+    }
+
+    .dynamic-account-grid strong {
+        font-size: 16px;
+    }
+}
+
+@media (max-width: 380px) {
+    .dynamic-price-row {
+        grid-template-columns: 1fr;
+        gap: 7px;
+    }
+}
+
