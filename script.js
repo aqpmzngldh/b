@@ -1,498 +1,619 @@
-
-* {
-    box-sizing: border-box;
+function onDirectionChange() {
+    const isLong = document.getElementById("direction").value === "long";
+    document.getElementById("dropLabel").textContent =
+        isLong ? "每次下跌补仓（%）" : "每次上涨补仓（%）";
+    calculate();
 }
 
-body {
-    margin: 0;
-    padding: 25px 15px;
-    background: #10141c;
-    color: #e5eaf3;
-    font-family: Arial, "Microsoft YaHei", sans-serif;
+// 强平价（简化全仓模型）
+// 做多：wallet + qty*P - cost = qty*P*mmr  => P = (cost - wallet) / (qty*(1-mmr))
+// 做空：wallet + cost - qty*P = qty*P*mmr  => P = (wallet + cost) / (qty*(1+mmr))
+function calcLiquidation(isLong, wallet, cost, qty, mmr) {
+    return isLong
+        ? (cost - wallet) / (qty * (1 - mmr))
+        : (wallet + cost) / (qty * (1 + mmr));
 }
 
-.container {
-    max-width: 900px;
-    margin: auto;
+function fmtLiq(v) {
+    return v > 0 ? v.toFixed(2) : "不会强平";
 }
 
-header {
-    margin-bottom: 25px;
-}
+function calculate() {
+    const isLong = document.getElementById("direction").value === "long";
+    const capital = Number(document.getElementById("capital").value);
+    const rate = Number(document.getElementById("rate").value);
+    const entry = Number(document.getElementById("entry").value);
+    const margin = Number(document.getElementById("margin").value);
+    const leverage = Number(document.getElementById("leverage").value);
+    const batches = Number(document.getElementById("batches").value);
+    const drop = Number(document.getElementById("drop").value) / 100;
+    const mmr = Number(document.getElementById("mmr").value) / 100;
+    const tp = Number(document.getElementById("tp").value);
 
-header h1 {
-    font-size: 26px;
-    margin-bottom: 8px;
-}
-
-header p {
-    color: #7f8da3;
-    font-size: 11px;
-    letter-spacing: 2px;
-}
-
-.panel {
-    background: #1a202c;
-    border: 1px solid #2b3443;
-    border-radius: 12px;
-    padding: 20px;
-    margin-bottom: 18px;
-}
-
-.panel h2 {
-    font-size: 16px;
-    margin: 0 0 20px;
-}
-
-.form-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 18px;
-}
-
-label {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    font-size: 13px;
-    color: #aab5c5;
-}
-
-input, select {
-    width: 100%;
-    padding: 12px;
-    background: #101722;
-    border: 1px solid #354155;
-    border-radius: 7px;
-    color: white;
-    font-size: 15px;
-    outline: none;
-}
-
-input:focus, select:focus {
-    border-color: #4389e8;
-}
-
-button {
-    width: 100%;
-    margin-top: 22px;
-    padding: 14px;
-    background: #2675db;
-    border: none;
-    border-radius: 8px;
-    color: white;
-    font-size: 15px;
-    cursor: pointer;
-}
-
-button:hover {
-    background: #3989f0;
-}
-
-.result-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 12px;
-}
-
-.result-grid div {
-    padding: 15px;
-    background: #111925;
-    border-radius: 8px;
-    color: #9ba8ba;
-    font-size: 12px;
-}
-
-.result-grid strong {
-    display: block;
-    margin-top: 10px;
-    color: white;
-    font-size: 21px;
-}
-
-.warning {
-    color: #e6ad52;
-    font-size: 12px;
-    line-height: 1.7;
-    margin-top: 18px;
-}
-
-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 13px;
-    white-space: nowrap;
-}
-
-th, td {
-    padding: 13px 9px;
-    text-align: center;
-    border-bottom: 1px solid #303b4c;
-}
-
-th {
-    color: #8d9cb1;
-    font-weight: normal;
-}
-
-.positive {
-    color: #20c997;
-}
-
-.negative {
-    color: #ff6577;
-}
-
-@media (max-width: 550px) {
-    .form-grid {
-        grid-template-columns: 1fr;
+    if (![capital, rate, entry, margin, leverage, batches, drop, mmr]
+            .every(Number.isFinite) ||
+        capital <= 0 || rate <= 0 || entry <= 0 ||
+        margin <= 0 || leverage <= 0 ||
+        batches < 1 || drop <= 0 || drop >= 1 || mmr < 0 || mmr >= 1) {
+        alert("请检查输入参数！");
+        return;
     }
 
-    .panel {
-        padding: 15px;
+    const step = isLong ? (1 - drop) : (1 + drop);
+    const wallet = capital / rate;
+    const perMargin = margin / batches;
+    const perPosition = perMargin * leverage;
+
+    let totalQty = 0;
+    let totalCost = 0;
+    let html = `
+<table class="orders-table">
+    <tr>
+        <th>次数</th>
+        <th>${isLong ? "买入价格" : "卖出价格"}</th>
+        <th>保证金</th>
+        <th>持仓价值</th>
+        <th>持仓数量</th>
+        <th>累计均价</th>
+        <th>该笔后强平价</th>
+        <th>该笔后止盈</th>
+    </tr>`;
+
+    for (let i = 0; i < batches; i++) {
+        const price = entry * Math.pow(step, i);
+        const qty = perPosition / price;
+
+        totalQty += qty;
+        totalCost += perPosition;
+
+        const avg = totalCost / totalQty;
+        const liq = calcLiquidation(isLong, wallet, totalCost, totalQty, mmr);
+        const tpPnl = isLong
+            ? totalQty * tp - totalCost
+            : totalCost - totalQty * tp;
+        const tpText = tp > 0
+            ? `${tpPnl >= 0 ? "+" : ""}${tpPnl.toFixed(2)}U`
+            : "--";
+
+        html += `
+<tr>
+    <td data-label="建仓次数">第${i + 1}笔</td>
+    <td data-label="${isLong ? "买入价格" : "卖出价格"}">${price.toFixed(2)}</td>
+    <td data-label="保证金">${perMargin.toFixed(2)}U</td>
+    <td data-label="持仓价值">${perPosition.toFixed(2)}U</td>
+    <td data-label="持仓数量">${qty.toFixed(5)}</td>
+    <td data-label="累计均价">${avg.toFixed(2)}</td>
+    <td data-label="该笔后强平价">${fmtLiq(liq)}</td>
+    <td data-label="该笔后止盈" class="${tpPnl >= 0 ? "positive" : "negative"}">${tpText}</td>
+</tr>`;
     }
 
-    .result-grid strong {
-        font-size: 17px;
+    html += "</table>";
+    document.getElementById("orders").innerHTML = html;
+
+    const avgPrice = totalCost / totalQty;
+    const accountLeverage = totalCost / wallet;
+    const liquidation = calcLiquidation(isLong, wallet, totalCost, totalQty, mmr);
+
+
+    // 压力测试：从首次开仓价开始，按"补仓幅度"逐级推进，直到触及强平价。
+    // 每个价位只计入已触发的批次（第k级价位 = 前k+1笔已成交）。
+    const rows = [];
+    const maxRows = 60;
+    for (let k = 0; k < maxRows; k++) {
+        const price = entry * Math.pow(step, k);
+        const filled = Math.min(k + 1, batches);
+        let q = 0;
+        for (let i = 0; i < filled; i++) {
+            q += perPosition / (entry * Math.pow(step, i));
+        }
+        const cost = filled * perPosition;
+        const liq = calcLiquidation(isLong, wallet, cost, q, mmr);
+
+        if (liq > 0 && (isLong ? price <= liq : price >= liq)) {
+            rows.push({ price: liq, qty: q, cost, filled, isLiq: true });
+            break;
+        }
+        if (!(liq > 0) && price < entry * 0.1) break;
+        rows.push({ price, qty: q, cost, filled, isLiq: false });
     }
 
-    table {
-        font-size: 11px;
+    let stressHTML = `
+<div class="stress-scroll">
+<table class="stress-table">
+    <tr>
+        <th>市场价格</th>
+        <th>距首次开仓</th>
+
+        <th>浮动盈亏</th>
+        <th>账户权益</th>
+        <th>维持保证金</th>
+        <th>风险缓冲</th>
+    </tr>`;
+
+    rows.forEach(r => {
+        const price = r.price;
+    const pnl = isLong
+        ? r.qty * price - r.cost
+        : r.cost - r.qty * price;
+    const equity = wallet + pnl;
+    const maintenance = Math.max(0, r.qty * price * mmr);
+    const buffer = equity - maintenance;
+    const change = (price / entry - 1) * 100;
+
+    stressHTML += `
+        <tr>
+            <td>${price.toFixed(2)}${r.isLiq ? "（强平价）" : ""}</td>
+            <td>${change >= 0 ? "+" : ""}${change.toFixed(2)}%</td>
+
+            <td class="${pnl >= 0 ? "positive" : "negative"}">
+                ${pnl.toFixed(2)}U
+            </td>
+            <td>${equity.toFixed(2)}U</td>
+            <td>${maintenance.toFixed(2)}U</td>
+            <td class="${buffer >= 0 ? "positive" : "negative"}">
+                ${buffer.toFixed(2)}U
+            </td>
+        </tr>`;
+});
+
+    stressHTML += "</table></div>";
+    document.getElementById("stress").innerHTML = stressHTML;
+    renderDynamicManager();
+    // 更新第六模块
+    renderDynamicManager();
+}
+
+
+
+// ==============================
+// 06 · 动态建仓与减仓管理
+// 仅新增本模块，不改变 01–05 的原有计算逻辑
+// ==============================
+
+// ==============================
+// 06 · 动态建仓与减仓管理
+// ==============================
+
+let dynamicPlanKey = "";
+let dynamicTrades = [];
+let closeReboundPercent = 3; // 默认反弹/回落 3%
+
+function getDynamicPlan() {
+    const isLong = document.getElementById("direction").value === "long";
+    const capital = Number(document.getElementById("capital").value);
+    const rate = Number(document.getElementById("rate").value);
+    const entry = Number(document.getElementById("entry").value);
+    const margin = Number(document.getElementById("margin").value);
+    const leverage = Number(document.getElementById("leverage").value);
+    const batches = Number(document.getElementById("batches").value);
+    const drop = Number(document.getElementById("drop").value) / 100;
+
+    if (![capital, rate, entry, margin, leverage, batches, drop].every(Number.isFinite) ||
+        capital <= 0 || rate <= 0 || entry <= 0 ||
+        margin <= 0 || leverage <= 0 ||
+        batches < 1 || drop <= 0 || drop >= 1) {
+        return null;
     }
 
+    const step = isLong ? (1 - drop) : (1 + drop);
+    const perMargin = margin / batches;
+    const perPosition = perMargin * leverage;
 
-    /* ==============================
-       手机端适配优化
-       03 分批建仓：卡片布局
-       05 极端行情：独立横向滚动
-    ============================== */
+    const trades = [];
 
-    /* 压力测试表格独立滚动 */
-    .stress-scroll {
-        width: 100%;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        border-radius: 8px;
+    for (let i = 0; i < batches; i++) {
+        const price = entry * Math.pow(step, i);
+        const qty = perPosition / price;
+
+        trades.push({
+            index: i + 1,
+            plannedPrice: price,
+            qty: qty,
+            notional: perPosition,
+            usedMargin: perMargin,
+            closeTrigger: null,
+            status: "pending",
+            actualEntry: null,
+            actualExit: null,
+            realizedPnl: 0
+        });
     }
 
-    .stress-table {
-        min-width: 650px;
+    return {
+        isLong,
+        capital,
+        rate,
+        wallet: capital / rate,
+        trades,
+        signature: [
+            isLong, capital, rate, entry,
+            margin, leverage, batches, drop
+        ].join("|")
+    };
+}
+
+
+// 根据方向计算目标平仓价格
+function getCloseTarget(entryPrice, isLong) {
+    const rebound = closeReboundPercent / 100;
+
+    return isLong
+        ? entryPrice * (1 + rebound)
+        : entryPrice * (1 - rebound);
+}
+
+
+// 修改反弹/回落百分比
+function updateDynamicCloseRebound(value) {
+    const v = Number(value);
+
+    if (!Number.isFinite(v) || v <= 0 || v >= 100) {
+        alert("请输入大于0且小于100的百分比");
+        renderDynamicManager();
+        return;
     }
 
-    /* 手机端 */
-    @media (max-width: 550px) {
+    closeReboundPercent = v;
+    renderDynamicManager();
+}
 
-        /* 页面避免横向溢出 */
-        body {
-            padding: 16px 10px;
-            overflow-x: hidden;
-        }
 
-        .container {
-            width: 100%;
-            max-width: 100%;
-        }
+function moneyText(value) {
+    return `${value >= 0 ? "+" : ""}${value.toFixed(2)}U`;
+}
 
-        .panel {
-            padding: 14px;
-            overflow: hidden;
-        }
 
-        /* 03 分批建仓明细转为卡片 */
-        .orders-table {
-            width: 100%;
-            border-collapse: separate;
-            border-spacing: 0;
-            white-space: normal;
-        }
+// ==============================
+// 动态管理器渲染
+// ==============================
 
-        .orders-table tr:first-child {
-            display: none;
-        }
+function renderDynamicManager() {
+    const host = document.getElementById("dynamicManager");
+    if (!host) return;
 
-        .orders-table tr:not(:first-child) {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 0 12px;
-            padding: 8px 12px;
-            margin-bottom: 12px;
-            background: #111925;
-            border: 1px solid #303b4c;
-            border-radius: 10px;
-        }
+    const plan = getDynamicPlan();
 
-        .orders-table td {
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            min-width: 0;
-            padding: 12px 2px;
-            text-align: left;
-            border-bottom: 1px solid #283447;
-            font-size: 13px;
-            overflow-wrap: anywhere;
-        }
-
-        .orders-table td::before {
-            content: attr(data-label);
-            margin-bottom: 7px;
-            color: #8191a8;
-            font-size: 11px;
-        }
-
-        .orders-table td:first-child {
-            grid-column: 1 / -1;
-            color: #69c5ff;
-            font-size: 15px;
-            font-weight: bold;
-        }
-
-        .orders-table td:last-child,
-        .orders-table td:nth-last-child(2) {
-            border-bottom: none;
-        }
-
-        /* 05 极端行情压力测试 */
-        .stress-scroll {
-            overflow-x: auto;
-            overflow-y: hidden;
-            border: 1px solid #303b4c;
-            border-radius: 8px;
-        }
-
-        .stress-table {
-            min-width: 650px;
-            width: 650px;
-            font-size: 12px;
-        }
-
-        .stress-table th,
-        .stress-table td {
-            padding: 12px 10px;
-            white-space: nowrap;
-        }
-
-        /* 滚动提示 */
-        .stress-scroll::after {
-            content: "← 左右滑动查看更多数据 →";
-            display: block;
-            padding: 8px;
-            color: #8191a8;
-            font-size: 11px;
-            text-align: center;
-            background: #111925;
-        }
-
-        /* 结果卡片适应小屏幕 */
-        .result-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 8px;
-        }
-
-        .result-grid div {
-            min-width: 0;
-            padding: 12px 10px;
-            overflow-wrap: anywhere;
-        }
-
-        .result-grid strong {
-            font-size: 17px;
-        }
+    if (!plan) {
+        host.innerHTML = '<p class="warning">请先检查建仓参数。</p>';
+        return;
     }
 
-}
+    // 建仓计划发生变化时，重新初始化
+    if (dynamicPlanKey !== plan.signature ||
+        dynamicTrades.length !== plan.trades.length) {
 
-
-/* ==============================
-   06 · 动态建仓与减仓管理
-   新增样式，不覆盖 01–05 原有布局
-============================== */
-.dynamic-price-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(140px, 220px);
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 16px;
-    color: #aab5c5;
-    font-size: 13px;
-}
-
-.dynamic-price-row input {
-    width: 100%;
-    min-width: 0;
-    padding: 11px 12px;
-    background: #101722;
-    border: 1px solid #354155;
-    border-radius: 7px;
-    color: white;
-    font-size: 15px;
-}
-
-.dynamic-account-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-    margin-bottom: 16px;
-}
-
-.dynamic-account-grid > div {
-    min-width: 0;
-    padding: 13px;
-    background: #111925;
-    border: 1px solid #283447;
-    border-radius: 8px;
-}
-
-.dynamic-account-grid span {
-    display: block;
-    color: #8d9cb1;
-    font-size: 11px;
-    line-height: 1.5;
-}
-
-.dynamic-account-grid strong {
-    display: block;
-    margin-top: 7px;
-    color: #f2f5fa;
-    font-size: 17px;
-    overflow-wrap: anywhere;
-}
-
-.dynamic-trade-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-}
-
-.dynamic-trade-card {
-    min-width: 0;
-    padding: 15px;
-    background: #111925;
-    border: 1px solid #303b4c;
-    border-radius: 10px;
-}
-
-.dynamic-card-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 10px;
-}
-
-.dynamic-card-heading h3 {
-    margin: 0;
-    color: #69c5ff;
-    font-size: 16px;
-}
-
-.dynamic-status {
-    flex: 0 0 auto;
-    padding: 5px 9px;
-    border-radius: 20px;
-    font-size: 11px;
-}
-
-.dynamic-status.pending {
-    color: #e6ad52;
-    background: rgba(230, 173, 82, 0.12);
-}
-
-.dynamic-status.open {
-    color: #20c997;
-    background: rgba(32, 201, 151, 0.12);
-}
-
-.dynamic-status.closed {
-    color: #8fa0b8;
-    background: rgba(143, 160, 184, 0.12);
-}
-
-.dynamic-detail-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 9px 0;
-    border-bottom: 1px solid #283447;
-    font-size: 12px;
-}
-
-.dynamic-detail-row span {
-    color: #8d9cb1;
-}
-
-.dynamic-detail-row strong {
-    color: #e5eaf3;
-    text-align: right;
-    overflow-wrap: anywhere;
-}
-
-.dynamic-card-action {
-    margin-top: 12px;
-}
-
-.dynamic-action-btn {
-    width: 100%;
-    margin: 0;
-    padding: 11px;
-    background: #2675db;
-    border: none;
-    border-radius: 7px;
-    color: white;
-    font-size: 13px;
-    cursor: pointer;
-}
-
-.dynamic-action-btn:hover {
-    background: #3989f0;
-}
-
-.dynamic-action-btn.close-btn {
-    background: #a65a38;
-}
-
-.dynamic-action-btn.close-btn:hover {
-    background: #c16b43;
-}
-
-.dynamic-action-btn.done-btn,
-.dynamic-action-btn:disabled {
-    background: #354155;
-    color: #aab5c5;
-    cursor: not-allowed;
-}
-
-.dynamic-note {
-    margin: 14px 0 0;
-    color: #8191a8;
-    font-size: 11px;
-    line-height: 1.7;
-}
-
-@media (max-width: 650px) {
-    .dynamic-account-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
+        dynamicPlanKey = plan.signature;
+        dynamicTrades = plan.trades.map(t => ({ ...t }));
     }
 
-    .dynamic-trade-list {
-        grid-template-columns: 1fr;
+    const openTrades = dynamicTrades.filter(t => t.status === "open");
+    const closedTrades = dynamicTrades.filter(t => t.status === "closed");
+
+    // 已实现盈亏
+    const realizedPnl = closedTrades.reduce(
+        (sum, t) => sum + t.realizedPnl, 0
+);
+
+    // 当前占用保证金
+    const usedMargin = openTrades.reduce(
+        (sum, t) => sum + t.usedMargin, 0
+);
+
+    // 当前持仓数量
+    const totalOpenQty = openTrades.reduce(
+        (sum, t) => sum + t.qty, 0
+);
+
+    // 以建仓价估算持仓名义价值
+    const openNotional = openTrades.reduce(
+        (sum, t) => sum + t.actualEntry * t.qty, 0
+);
+
+    // 账户权益：初始余额 + 已实现盈亏
+    const equity = plan.wallet + realizedPnl;
+
+    // 可用余额
+    const availableBalance = equity - usedMargin;
+
+    // 按建仓价估算实际杠杆
+    const actualLeverage = equity > 0
+        ? openNotional / equity
+        : 0;
+// 仓位杠杆 = 持仓名义价值 ÷ 占用保证金
+    const positionLeverage = usedMargin > 0
+        ? openNotional / usedMargin
+        : 0;
+    const reboundLabel = plan.isLong
+        ? "反弹平仓幅度（%）"
+        : "回落平仓幅度（%）";
+
+    const htmlStart = `
+        <div class="dynamic-price-row">
+            <label for="closeRebound">${reboundLabel}</label>
+            <input
+                id="closeRebound"
+                type="number"
+                min="0.01"
+                max="99.99"
+                step="0.1"
+                value="${closeReboundPercent}"
+                onchange="updateDynamicCloseRebound(this.value)"
+            >
+        </div>
+
+        <div class="dynamic-account-grid">
+
+            <div>
+                <span>账户权益（已实现口径）</span>
+                <strong>${equity.toFixed(2)}U</strong>
+            </div>
+
+            <div>
+                <span>剩余可用余额</span>
+                <strong>${availableBalance.toFixed(2)}U</strong>
+            </div>
+
+            <div>
+                <span>当前持仓数量</span>
+                <strong>${totalOpenQty.toFixed(5)}</strong>
+            </div>
+
+            <div>
+    <span>仓位杠杆（保证金口径）</span>
+    <strong>${positionLeverage.toFixed(2)}倍</strong>
+</div>
+
+<div>
+    <span>账户实际杠杆（全仓口径）</span>
+    <strong>${actualLeverage.toFixed(2)}倍</strong>
+</div>
+
+            <div>
+                <span>已实现盈亏</span>
+                <strong class="${realizedPnl >= 0 ? "positive" : "negative"}">
+                    ${moneyText(realizedPnl)}
+                </strong>
+            </div>
+
+            <div>
+                <span>当前占用保证金</span>
+                <strong>${usedMargin.toFixed(2)}U</strong>
+            </div>
+
+        </div>
+
+        <div class="dynamic-trade-list">
+    `;
+
+    let html = htmlStart;
+
+    dynamicTrades.forEach(trade => {
+        const statusText = trade.status === "pending"
+            ? "尚未触发"
+            : trade.status === "open"
+                ? "持仓中"
+                : "已平仓";
+
+    const statusClass = trade.status;
+
+    // 尚未建仓：按照计划建仓价预估目标价
+    const targetPrice = trade.status === "pending"
+        ? getCloseTarget(trade.plannedPrice, plan.isLong)
+        : trade.closeTrigger;
+
+    // 当前持仓占比
+    const currentShare = trade.status === "open" && totalOpenQty > 0
+        ? trade.qty / totalOpenQty * 100
+        : 0;
+
+    // 到达目标价时预计获得的盈亏
+    const targetPnl = trade.status === "closed"
+        ? trade.realizedPnl
+        : plan.isLong
+            ? (targetPrice - (trade.actualEntry || trade.plannedPrice)) * trade.qty
+            : ((trade.actualEntry || trade.plannedPrice) - targetPrice) * trade.qty;
+
+    let detailRows = `
+            <div class="dynamic-detail-row">
+                <span>计划建仓价格</span>
+                <strong>${trade.plannedPrice.toFixed(2)}</strong>
+            </div>
+        `;
+
+    if (trade.status === "pending") {
+        detailRows += `
+                <div class="dynamic-detail-row">
+                    <span>预计平仓目标价</span>
+                    <strong>${targetPrice.toFixed(2)}</strong>
+                </div>
+
+                <div class="dynamic-detail-row">
+                    <span>计划持仓数量</span>
+                    <strong>${trade.qty.toFixed(5)}</strong>
+                </div>
+
+                <div class="dynamic-detail-row">
+                    <span>目标价预计盈亏</span>
+                    <strong class="${targetPnl >= 0 ? "positive" : "negative"}">
+                        ${moneyText(targetPnl)}
+                    </strong>
+                </div>
+            `;
     }
 
-    .dynamic-account-grid > div {
-        padding: 11px;
+    if (trade.status === "open") {
+        detailRows += `
+                <div class="dynamic-detail-row">
+                    <span>实际建仓价格</span>
+                    <strong>${trade.actualEntry.toFixed(2)}</strong>
+                </div>
+
+                <div class="dynamic-detail-row">
+                    <span>持仓数量</span>
+                    <strong>${trade.qty.toFixed(5)}</strong>
+                </div>
+
+                <div class="dynamic-detail-row">
+                    <span>目标平仓价格</span>
+                    <strong>${trade.closeTrigger.toFixed(2)}</strong>
+                </div>
+
+                <div class="dynamic-detail-row">
+                    <span>占当前总仓位</span>
+                    <strong>${currentShare.toFixed(2)}%</strong>
+                </div>
+
+                <div class="dynamic-detail-row">
+                    <span>目标价预计盈亏</span>
+                    <strong class="${targetPnl >= 0 ? "positive" : "negative"}">
+                        ${moneyText(targetPnl)}
+                    </strong>
+                </div>
+            `;
     }
 
-    .dynamic-account-grid strong {
-        font-size: 16px;
+    if (trade.status === "closed") {
+        detailRows += `
+                <div class="dynamic-detail-row">
+                    <span>实际建仓价格</span>
+                    <strong>${trade.actualEntry.toFixed(2)}</strong>
+                </div>
+
+                <div class="dynamic-detail-row">
+                    <span>实际平仓价格</span>
+                    <strong>${trade.actualExit.toFixed(2)}</strong>
+                </div>
+
+                <div class="dynamic-detail-row">
+                    <span>平仓数量</span>
+                    <strong>${trade.qty.toFixed(5)}</strong>
+                </div>
+
+                <div class="dynamic-detail-row">
+                    <span>已实现盈亏</span>
+                    <strong class="${trade.realizedPnl >= 0 ? "positive" : "negative"}">
+                        ${moneyText(trade.realizedPnl)}
+                    </strong>
+                </div>
+            `;
     }
+
+    let actionButton = "";
+
+    if (trade.status === "pending") {
+        actionButton = `
+                <button
+                    class="dynamic-action-btn"
+                    onclick="confirmDynamicEntry(${trade.index - 1})"
+                >
+                    确认已建仓
+                </button>
+            `;
+    } else if (trade.status === "open") {
+        actionButton = `
+                <button
+                    class="dynamic-action-btn close-btn"
+                    onclick="confirmDynamicClose(${trade.index - 1})"
+                >
+                    确认已平仓
+                </button>
+            `;
+    } else {
+        actionButton = `
+                <button class="dynamic-action-btn done-btn" disabled>
+                    已完成
+                </button>
+            `;
+    }
+
+    html += `
+            <article class="dynamic-trade-card">
+
+                <div class="dynamic-card-heading">
+                    <h3>第${trade.index}笔</h3>
+                    <span class="dynamic-status ${statusClass}">
+                        ${statusText}
+                    </span>
+                </div>
+
+                ${detailRows}
+
+                <div class="dynamic-card-action">
+                    ${actionButton}
+                </div>
+
+            </article>
+        `;
+});
+
+    html += `
+        </div>
+
+        <p class="dynamic-note">
+            做多按建仓价上涨设定幅度计算目标价；做空按建仓价下跌设定幅度计算目标价。
+            点击确认平仓后，按该笔目标价记录盈亏。
+            本模块不再使用当前市场价格，目标价盈亏为预估值，不代表实际成交。
+            未计手续费、资金费率。账户权益和杠杆按已实现盈亏及建仓价估算。
+        </p>
+    `;
+
+    host.innerHTML = html;
 }
 
-@media (max-width: 380px) {
-    .dynamic-price-row {
-        grid-template-columns: 1fr;
-        gap: 7px;
+
+// ==============================
+// 确认建仓
+// ==============================
+
+function confirmDynamicEntry(index) {
+    const plan = getDynamicPlan();
+    const trade = dynamicTrades[index];
+
+    if (!plan || !trade || trade.status !== "pending") {
+        return;
     }
+
+    trade.status = "open";
+
+    // 当前版本按计划建仓价记录
+    trade.actualEntry = trade.plannedPrice;
+
+    // 建仓时锁定该笔平仓目标价
+    trade.closeTrigger = getCloseTarget(
+        trade.actualEntry,
+        plan.isLong
+    );
+
+    renderDynamicManager();
 }
 
+
+// ==============================
+// 确认平仓
+// ==============================
+
+function confirmDynamicClose(index) {
+    const plan = getDynamicPlan();
+    const trade = dynamicTrades[index];
+
+    if (!plan || !trade || trade.status !== "open") {
+        return;
+    }
+
+    // 按该笔自己的目标平仓价记录
+    trade.actualExit = trade.closeTrigger;
+
+    // 计算该笔已实现盈亏
+    trade.realizedPnl = plan.isLong
+        ? (trade.actualExit - trade.actualEntry) * trade.qty
+        : (trade.actualEntry - trade.actualExit) * trade.qty;
+
+    trade.status = "closed";
+
+    renderDynamicManager();
+}
+
+
+// 页面初始化
+calculate();
