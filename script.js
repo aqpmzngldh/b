@@ -1,170 +1,498 @@
-function onDirectionChange() {
-    const isLong = document.getElementById("direction").value === "long";
-    document.getElementById("dropLabel").textContent =
-        isLong ? "每次下跌补仓（%）" : "每次上涨补仓（%）";
-    calculate();
+
+* {
+    box-sizing: border-box;
 }
 
-// 强平价（简化全仓模型）
-// 做多：wallet + qty*P - cost = qty*P*mmr  => P = (cost - wallet) / (qty*(1-mmr))
-// 做空：wallet + cost - qty*P = qty*P*mmr  => P = (wallet + cost) / (qty*(1+mmr))
-function calcLiquidation(isLong, wallet, cost, qty, mmr) {
-    return isLong
-        ? (cost - wallet) / (qty * (1 - mmr))
-        : (wallet + cost) / (qty * (1 + mmr));
+body {
+    margin: 0;
+    padding: 25px 15px;
+    background: #10141c;
+    color: #e5eaf3;
+    font-family: Arial, "Microsoft YaHei", sans-serif;
 }
 
-function fmtLiq(v) {
-    return v > 0 ? v.toFixed(2) : "不会强平";
+.container {
+    max-width: 900px;
+    margin: auto;
 }
 
-function calculate() {
-    const isLong = document.getElementById("direction").value === "long";
-    const capital = Number(document.getElementById("capital").value);
-    const rate = Number(document.getElementById("rate").value);
-    const entry = Number(document.getElementById("entry").value);
-    const margin = Number(document.getElementById("margin").value);
-    const leverage = Number(document.getElementById("leverage").value);
-    const batches = Number(document.getElementById("batches").value);
-    const drop = Number(document.getElementById("drop").value) / 100;
-    const mmr = Number(document.getElementById("mmr").value) / 100;
-    const tp = Number(document.getElementById("tp").value);
+header {
+    margin-bottom: 25px;
+}
 
-    if (![capital, rate, entry, margin, leverage, batches, drop, mmr]
-        .every(Number.isFinite) ||
-        capital <= 0 || rate <= 0 || entry <= 0 ||
-        margin <= 0 || leverage <= 0 ||
-        batches < 1 || drop <= 0 || drop >= 1 || mmr < 0 || mmr >= 1) {
-        alert("请检查输入参数！");
-        return;
+header h1 {
+    font-size: 26px;
+    margin-bottom: 8px;
+}
+
+header p {
+    color: #7f8da3;
+    font-size: 11px;
+    letter-spacing: 2px;
+}
+
+.panel {
+    background: #1a202c;
+    border: 1px solid #2b3443;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 18px;
+}
+
+.panel h2 {
+    font-size: 16px;
+    margin: 0 0 20px;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 18px;
+}
+
+label {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13px;
+    color: #aab5c5;
+}
+
+input, select {
+    width: 100%;
+    padding: 12px;
+    background: #101722;
+    border: 1px solid #354155;
+    border-radius: 7px;
+    color: white;
+    font-size: 15px;
+    outline: none;
+}
+
+input:focus, select:focus {
+    border-color: #4389e8;
+}
+
+button {
+    width: 100%;
+    margin-top: 22px;
+    padding: 14px;
+    background: #2675db;
+    border: none;
+    border-radius: 8px;
+    color: white;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #3989f0;
+}
+
+.result-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+}
+
+.result-grid div {
+    padding: 15px;
+    background: #111925;
+    border-radius: 8px;
+    color: #9ba8ba;
+    font-size: 12px;
+}
+
+.result-grid strong {
+    display: block;
+    margin-top: 10px;
+    color: white;
+    font-size: 21px;
+}
+
+.warning {
+    color: #e6ad52;
+    font-size: 12px;
+    line-height: 1.7;
+    margin-top: 18px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+th, td {
+    padding: 13px 9px;
+    text-align: center;
+    border-bottom: 1px solid #303b4c;
+}
+
+th {
+    color: #8d9cb1;
+    font-weight: normal;
+}
+
+.positive {
+    color: #20c997;
+}
+
+.negative {
+    color: #ff6577;
+}
+
+@media (max-width: 550px) {
+    .form-grid {
+        grid-template-columns: 1fr;
     }
 
-    const step = isLong ? (1 - drop) : (1 + drop);
-    const wallet = capital / rate;
-    const perMargin = margin / batches;
-    const perPosition = perMargin * leverage;
-
-    let totalQty = 0;
-    let totalCost = 0;
-    let html = `
-<table class="orders-table">
-    <tr>
-        <th>次数</th>
-        <th>${isLong ? "买入价格" : "卖出价格"}</th>
-        <th>保证金</th>
-        <th>持仓价值</th>
-        <th>持仓数量</th>
-        <th>累计均价</th>
-        <th>该笔后强平价</th>
-        <th>该笔后止盈</th>
-    </tr>`;
-
-    for (let i = 0; i < batches; i++) {
-        const price = entry * Math.pow(step, i);
-        const qty = perPosition / price;
-
-        totalQty += qty;
-        totalCost += perPosition;
-
-        const avg = totalCost / totalQty;
-        const liq = calcLiquidation(isLong, wallet, totalCost, totalQty, mmr);
-        const tpPnl = isLong
-            ? totalQty * tp - totalCost
-            : totalCost - totalQty * tp;
-        const tpText = tp > 0
-            ? `${tpPnl >= 0 ? "+" : ""}${tpPnl.toFixed(2)}U`
-            : "--";
-
-        html += `
-<tr>
-    <td data-label="建仓次数">第${i + 1}笔</td>
-    <td data-label="${isLong ? "买入价格" : "卖出价格"}">${price.toFixed(2)}</td>
-    <td data-label="保证金">${perMargin.toFixed(2)}U</td>
-    <td data-label="持仓价值">${perPosition.toFixed(2)}U</td>
-    <td data-label="持仓数量">${qty.toFixed(5)}</td>
-    <td data-label="累计均价">${avg.toFixed(2)}</td>
-    <td data-label="该笔后强平价">${fmtLiq(liq)}</td>
-    <td data-label="该笔后止盈" class="${tpPnl >= 0 ? "positive" : "negative"}">${tpText}</td>
-</tr>`;
+    .panel {
+        padding: 15px;
     }
 
-    html += "</table>";
-    document.getElementById("orders").innerHTML = html;
+    .result-grid strong {
+        font-size: 17px;
+    }
 
-    const avgPrice = totalCost / totalQty;
-    const accountLeverage = totalCost / wallet;
-    const liquidation = calcLiquidation(isLong, wallet, totalCost, totalQty, mmr);
+    table {
+        font-size: 11px;
+    }
 
-    document.getElementById("summary").innerHTML = `
-        <div>持仓均价<strong>${avgPrice.toFixed(2)}</strong></div>
-        <div>持仓数量<strong>${totalQty.toFixed(5)}</strong></div>
-        <div>实际全仓杠杆<strong>${accountLeverage.toFixed(2)}倍</strong></div>
-        <div>预计强平价格<strong>${fmtLiq(liquidation)}</strong></div>
-    `;
 
-    // 压力测试：从首次开仓价开始，按"补仓幅度"逐级推进，直到触及强平价。
-    // 每个价位只计入已触发的批次（第k级价位 = 前k+1笔已成交）。
-    const rows = [];
-    const maxRows = 60;
-    for (let k = 0; k < maxRows; k++) {
-        const price = entry * Math.pow(step, k);
-        const filled = Math.min(k + 1, batches);
-        let q = 0;
-        for (let i = 0; i < filled; i++) {
-            q += perPosition / (entry * Math.pow(step, i));
+    /* ==============================
+       手机端适配优化
+       03 分批建仓：卡片布局
+       05 极端行情：独立横向滚动
+    ============================== */
+
+    /* 压力测试表格独立滚动 */
+    .stress-scroll {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        border-radius: 8px;
+    }
+
+    .stress-table {
+        min-width: 650px;
+    }
+
+    /* 手机端 */
+    @media (max-width: 550px) {
+
+        /* 页面避免横向溢出 */
+        body {
+            padding: 16px 10px;
+            overflow-x: hidden;
         }
-        const cost = filled * perPosition;
-        const liq = calcLiquidation(isLong, wallet, cost, q, mmr);
 
-        if (liq > 0 && (isLong ? price <= liq : price >= liq)) {
-            rows.push({ price: liq, qty: q, cost, filled, isLiq: true });
-            break;
+        .container {
+            width: 100%;
+            max-width: 100%;
         }
-        if (!(liq > 0) && price < entry * 0.1) break;
-        rows.push({ price, qty: q, cost, filled, isLiq: false });
+
+        .panel {
+            padding: 14px;
+            overflow: hidden;
+        }
+
+        /* 03 分批建仓明细转为卡片 */
+        .orders-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            white-space: normal;
+        }
+
+        .orders-table tr:first-child {
+            display: none;
+        }
+
+        .orders-table tr:not(:first-child) {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0 12px;
+            padding: 8px 12px;
+            margin-bottom: 12px;
+            background: #111925;
+            border: 1px solid #303b4c;
+            border-radius: 10px;
+        }
+
+        .orders-table td {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            min-width: 0;
+            padding: 12px 2px;
+            text-align: left;
+            border-bottom: 1px solid #283447;
+            font-size: 13px;
+            overflow-wrap: anywhere;
+        }
+
+        .orders-table td::before {
+            content: attr(data-label);
+            margin-bottom: 7px;
+            color: #8191a8;
+            font-size: 11px;
+        }
+
+        .orders-table td:first-child {
+            grid-column: 1 / -1;
+            color: #69c5ff;
+            font-size: 15px;
+            font-weight: bold;
+        }
+
+        .orders-table td:last-child,
+        .orders-table td:nth-last-child(2) {
+            border-bottom: none;
+        }
+
+        /* 05 极端行情压力测试 */
+        .stress-scroll {
+            overflow-x: auto;
+            overflow-y: hidden;
+            border: 1px solid #303b4c;
+            border-radius: 8px;
+        }
+
+        .stress-table {
+            min-width: 650px;
+            width: 650px;
+            font-size: 12px;
+        }
+
+        .stress-table th,
+        .stress-table td {
+            padding: 12px 10px;
+            white-space: nowrap;
+        }
+
+        /* 滚动提示 */
+        .stress-scroll::after {
+            content: "← 左右滑动查看更多数据 →";
+            display: block;
+            padding: 8px;
+            color: #8191a8;
+            font-size: 11px;
+            text-align: center;
+            background: #111925;
+        }
+
+        /* 结果卡片适应小屏幕 */
+        .result-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        .result-grid div {
+            min-width: 0;
+            padding: 12px 10px;
+            overflow-wrap: anywhere;
+        }
+
+        .result-grid strong {
+            font-size: 17px;
+        }
     }
 
-    let stressHTML = `
-<div class="stress-scroll">
-<table class="stress-table">
-    <tr>
-        <th>市场价格</th>
-        <th>距首次开仓</th>
-        
-        <th>浮动盈亏</th>
-        <th>账户权益</th>
-        <th>维持保证金</th>
-        <th>风险缓冲</th>
-    </tr>`;
-
-    rows.forEach(r => {
-        const price = r.price;
-        const pnl = isLong
-            ? r.qty * price - r.cost
-            : r.cost - r.qty * price;
-        const equity = wallet + pnl;
-        const maintenance = Math.max(0, r.qty * price * mmr);
-        const buffer = equity - maintenance;
-        const change = (price / entry - 1) * 100;
-
-        stressHTML += `
-        <tr>
-            <td>${price.toFixed(2)}${r.isLiq ? "（强平价）" : ""}</td>
-            <td>${change >= 0 ? "+" : ""}${change.toFixed(2)}%</td>
-          
-            <td class="${pnl >= 0 ? "positive" : "negative"}">
-                ${pnl.toFixed(2)}U
-            </td>
-            <td>${equity.toFixed(2)}U</td>
-            <td>${maintenance.toFixed(2)}U</td>
-            <td class="${buffer >= 0 ? "positive" : "negative"}">
-                ${buffer.toFixed(2)}U
-            </td>
-        </tr>`;
-    });
-
-    stressHTML += "</table></div>";
-    document.getElementById("stress").innerHTML = stressHTML;
 }
 
-calculate();
+
+/* ==============================
+   06 · 动态建仓与减仓管理
+   新增样式，不覆盖 01–05 原有布局
+============================== */
+.dynamic-price-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(140px, 220px);
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+    color: #aab5c5;
+    font-size: 13px;
+}
+
+.dynamic-price-row input {
+    width: 100%;
+    min-width: 0;
+    padding: 11px 12px;
+    background: #101722;
+    border: 1px solid #354155;
+    border-radius: 7px;
+    color: white;
+    font-size: 15px;
+}
+
+.dynamic-account-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.dynamic-account-grid > div {
+    min-width: 0;
+    padding: 13px;
+    background: #111925;
+    border: 1px solid #283447;
+    border-radius: 8px;
+}
+
+.dynamic-account-grid span {
+    display: block;
+    color: #8d9cb1;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.dynamic-account-grid strong {
+    display: block;
+    margin-top: 7px;
+    color: #f2f5fa;
+    font-size: 17px;
+    overflow-wrap: anywhere;
+}
+
+.dynamic-trade-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.dynamic-trade-card {
+    min-width: 0;
+    padding: 15px;
+    background: #111925;
+    border: 1px solid #303b4c;
+    border-radius: 10px;
+}
+
+.dynamic-card-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.dynamic-card-heading h3 {
+    margin: 0;
+    color: #69c5ff;
+    font-size: 16px;
+}
+
+.dynamic-status {
+    flex: 0 0 auto;
+    padding: 5px 9px;
+    border-radius: 20px;
+    font-size: 11px;
+}
+
+.dynamic-status.pending {
+    color: #e6ad52;
+    background: rgba(230, 173, 82, 0.12);
+}
+
+.dynamic-status.open {
+    color: #20c997;
+    background: rgba(32, 201, 151, 0.12);
+}
+
+.dynamic-status.closed {
+    color: #8fa0b8;
+    background: rgba(143, 160, 184, 0.12);
+}
+
+.dynamic-detail-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid #283447;
+    font-size: 12px;
+}
+
+.dynamic-detail-row span {
+    color: #8d9cb1;
+}
+
+.dynamic-detail-row strong {
+    color: #e5eaf3;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.dynamic-card-action {
+    margin-top: 12px;
+}
+
+.dynamic-action-btn {
+    width: 100%;
+    margin: 0;
+    padding: 11px;
+    background: #2675db;
+    border: none;
+    border-radius: 7px;
+    color: white;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.dynamic-action-btn:hover {
+    background: #3989f0;
+}
+
+.dynamic-action-btn.close-btn {
+    background: #a65a38;
+}
+
+.dynamic-action-btn.close-btn:hover {
+    background: #c16b43;
+}
+
+.dynamic-action-btn.done-btn,
+.dynamic-action-btn:disabled {
+    background: #354155;
+    color: #aab5c5;
+    cursor: not-allowed;
+}
+
+.dynamic-note {
+    margin: 14px 0 0;
+    color: #8191a8;
+    font-size: 11px;
+    line-height: 1.7;
+}
+
+@media (max-width: 650px) {
+    .dynamic-account-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .dynamic-trade-list {
+        grid-template-columns: 1fr;
+    }
+
+    .dynamic-account-grid > div {
+        padding: 11px;
+    }
+
+    .dynamic-account-grid strong {
+        font-size: 16px;
+    }
+}
+
+@media (max-width: 380px) {
+    .dynamic-price-row {
+        grid-template-columns: 1fr;
+        gap: 7px;
+    }
+}
+
