@@ -95,7 +95,6 @@ function calculate() {
     const accountLeverage = totalCost / wallet;
     const liquidation = calcLiquidation(isLong, wallet, totalCost, totalQty, mmr);
 
-
     // 压力测试：从首次开仓价开始，按"补仓幅度"逐级推进，直到触及强平价。
     // 每个价位只计入已触发的批次（第k级价位 = 前k+1笔已成交）。
     const rows = [];
@@ -124,7 +123,6 @@ function calculate() {
     <tr>
         <th>市场价格</th>
         <th>距首次开仓</th>
-
         <th>浮动盈亏</th>
         <th>账户权益</th>
         <th>维持保证金</th>
@@ -145,7 +143,6 @@ function calculate() {
         <tr>
             <td>${price.toFixed(2)}${r.isLiq ? "（强平价）" : ""}</td>
             <td>${change >= 0 ? "+" : ""}${change.toFixed(2)}%</td>
-
             <td class="${pnl >= 0 ? "positive" : "negative"}">
                 ${pnl.toFixed(2)}U
             </td>
@@ -160,16 +157,8 @@ function calculate() {
     stressHTML += "</table></div>";
     document.getElementById("stress").innerHTML = stressHTML;
     renderDynamicManager();
-    // 更新第六模块
-    renderDynamicManager();
 }
 
-
-
-// ==============================
-// 06 · 动态建仓与减仓管理
-// 仅新增本模块，不改变 01–05 的原有计算逻辑
-// ==============================
 
 // ==============================
 // 06 · 动态建仓与减仓管理
@@ -320,10 +309,12 @@ function renderDynamicManager() {
     const actualLeverage = equity > 0
         ? openNotional / equity
         : 0;
-// 仓位杠杆 = 持仓名义价值 ÷ 占用保证金
+
+    // 仓位杠杆 = 持仓名义价值 ÷ 占用保证金
     const positionLeverage = usedMargin > 0
         ? openNotional / usedMargin
         : 0;
+
     const reboundLabel = plan.isLong
         ? "反弹平仓幅度（%）"
         : "回落平仓幅度（%）";
@@ -360,14 +351,14 @@ function renderDynamicManager() {
             </div>
 
             <div>
-    <span>仓位杠杆（保证金口径）</span>
-    <strong>${positionLeverage.toFixed(2)}倍</strong>
-</div>
+                <span>仓位杠杆（保证金口径）</span>
+                <strong>${positionLeverage.toFixed(2)}倍</strong>
+            </div>
 
-<div>
-    <span>账户实际杠杆（全仓口径）</span>
-    <strong>${actualLeverage.toFixed(2)}倍</strong>
-</div>
+            <div>
+                <span>账户实际杠杆（全仓口径）</span>
+                <strong>${actualLeverage.toFixed(2)}倍</strong>
+            </div>
 
             <div>
                 <span>已实现盈亏</span>
@@ -614,6 +605,90 @@ function confirmDynamicClose(index) {
     renderDynamicManager();
 }
 
+
+// ==============================
+// 01 · 账户设置 / 02 · 建仓计划：浏览器自动保存
+// 仅保存这两个模块的输入项，不保存动态建仓/平仓记录。
+// ==============================
+
+const SETTINGS_STORAGE_KEY = "qianye_batch_calculator_settings_v1";
+
+const SETTINGS_FIELD_IDS = [
+    "capital",
+    "rate",
+    "direction",
+    "entry",
+    "margin",
+    "leverage",
+    "batches",
+    "drop",
+    "mmr",
+    "tp"
+];
+
+// 从浏览器读取上次保存的设置；首次访问时保留 HTML 默认值。
+function loadSavedSettings() {
+    try {
+        const saved = localStorage.getItem(SETTINGS_STORAGE_KEY);
+        if (!saved) return;
+
+        const settings = JSON.parse(saved);
+        if (!settings || typeof settings !== "object") return;
+
+        SETTINGS_FIELD_IDS.forEach(id => {
+            const field = document.getElementById(id);
+        if (!field || !Object.prototype.hasOwnProperty.call(settings, id)) return;
+
+        const value = settings[id];
+        if (typeof value !== "string" && typeof value !== "number") return;
+
+        // select 只接受页面中实际存在的选项值。
+        if (field.tagName === "SELECT") {
+            const hasOption = Array.from(field.options).some(
+                option => option.value === String(value)
+        );
+            if (hasOption) field.value = String(value);
+        } else {
+            field.value = String(value);
+        }
+    });
+    } catch (error) {
+        console.warn("读取本地设置失败，继续使用默认值。", error);
+    }
+}
+
+// 保存 01、02 模块的全部输入项。
+function saveSettings() {
+    const settings = {};
+
+    SETTINGS_FIELD_IDS.forEach(id => {
+        const field = document.getElementById(id);
+    if (field) settings[id] = field.value;
+});
+
+    try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    } catch (error) {
+        console.warn("保存本地设置失败。", error);
+    }
+}
+
+
+
+// 页面加载后，为两个模块的输入项绑定自动保存。
+function initSettingsPersistence() {
+    SETTINGS_FIELD_IDS.forEach(id => {
+        const field = document.getElementById(id);
+    if (!field) return;
+
+    field.addEventListener("input", saveSettings);
+    field.addEventListener("change", saveSettings);
+});
+}
+
+// 先恢复设置，再按恢复后的参数初始化计算器。
+loadSavedSettings();
+initSettingsPersistence();
 
 // 页面初始化
 calculate();
